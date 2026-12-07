@@ -40,6 +40,37 @@ describe("RPC message pagination", () => {
 		expect(reconstructed).toEqual(messages);
 	});
 
+	it("sizes pages by escaped bytes, so line breakers that fit raw still split across pages", () => {
+		// 100,000 U+0085 are 200 KB raw but 600 KB as `\u0085` escapes: two fit 768 KiB raw, not 1 MiB escaped.
+		const messages: AgentMessage[] = [0, 1].map(index => ({
+			role: "user",
+			content: `${index}:${"\u0085".repeat(100_000)}`,
+			timestamp: index,
+		}));
+		const nelSnapshot = { sessionId: "session-3", leafId: "leaf-3", messageCount: messages.length };
+		const reconstructed: AgentMessage[] = [];
+		let cursor: string | undefined;
+		let pageCount = 0;
+
+		do {
+			const page = pageRpcMessages(messages, nelSnapshot, { cursor, limit: 256 });
+			const encoded = encodeRpcFrame({
+				id: `page-${pageCount}`,
+				type: "response",
+				command: "get_messages_page",
+				success: true,
+				data: page,
+			});
+			expect(JSON.parse(encoded)).toMatchObject({ success: true, data: page });
+			reconstructed.push(...page.messages);
+			cursor = page.nextCursor;
+			pageCount++;
+		} while (cursor);
+
+		expect(pageCount).toBe(2);
+		expect(reconstructed).toEqual(messages);
+	});
+
 	it("rejects a cursor after the session snapshot changes", () => {
 		const messages = [message(0, 10), message(1, 10)];
 		const original = { ...snapshot, messageCount: messages.length };
