@@ -7,6 +7,19 @@
 - Fixed Claude Opus 4.8 emitting malformed / truncated `tool_use` JSON (unterminated strings, missing braces) that streamed back as `{}` or partial tool arguments and broke strict-schema tools like `todo_write`. Opus 4.8+ on the Messages API (first-party, OAuth/subscription, and GitHub-Copilot-routed Claude) now buffers tool input server-side — sending neither the per-tool `eager_input_streaming` flag nor the `fine-grained-tool-streaming-2025-05-14` beta — so the API validates and only streams complete tool JSON. Added `AnthropicCompat.bufferToolInput` (auto-detected for Opus 4.8+, overridable per model) and the exported `anthropicToolInputStreamingMode` resolver; earlier Claude models keep fast eager streaming. (refs anthropics/claude-code#63604)
 - Fixed an empty-text but signed `thinking` block being replayed to the Anthropic Messages API, which returns `400 ... thinking blocks ... cannot be modified` and permanently wedges long interleaved-thinking + tool sessions (notably over OAuth). `convertAnthropicMessages` now drops a signed thinking block whose text is empty while preserving non-empty signed blocks and the accompanying `tool_use`. (refs anthropics/claude-code#63147)
 
+## [15.5.12] - 2026-05-29
+### Removed
+
+- Removed ANTML stream markup healing for `antml:function_calls` and `antml:thinking` envelopes, so Anthropic-compatible providers no longer parse those tags into `toolCall`/`thinking` events
+
+### Fixed
+
+- Fixed GLM-5.x coding-plan OpenAI-compatible streams to use a longer default watchdog window, avoiding spurious `OpenAI completions stream stalled while waiting for the next event` errors during slow `glm-5.1` thinking/output phases. ([#1494](https://github.com/can1357/oh-my-pi/issues/1494))
+- Fixed `zhipu-coding-plan` model discovery and credential validation to use the dedicated GLM Coding Plan endpoint (`https://open.bigmodel.cn/api/coding/paas/v4`) instead of the general BigModel endpoint, preventing requests from consuming ordinary account balance. ([#1494](https://github.com/can1357/oh-my-pi/issues/1494))
+- Fixed DeepSeek tool calls failing on NanoGPT (e.g. `nanogpt/deepseek/deepseek-v4-pro` with reasoning enabled) by routing tool-bearing DeepSeek requests through NanoGPT's `:tools` model route and adding `nanogpt` to the DSML leak allowlist so streamed `<｜DSML｜tool_calls>...</｜DSML｜tool_calls>` envelopes are healed into structured tool calls instead of being passed through as visible text. ([#1488](https://github.com/can1357/oh-my-pi/issues/1488))
+- Fixed DeepSeek tool calls failing on NanoGPT (e.g. `nanogpt/deepseek/deepseek-v4-pro` with reasoning enabled) by adding `nanogpt` to the DSML leak allowlist so streamed `<｜DSML｜tool_calls>...</｜DSML｜tool_calls>` envelopes are healed into structured tool calls instead of being passed through as visible text. The `:tools` model suffix is no longer appended on NanoGPT; that route triggered NanoGPT's server-side tool-call parser and 502'd with `code: "malformed_tool_call"` on complex tool schemas (`todo_write`) — the default route forwards `delta.content` (including DSML envelopes) which is healed client-side. ([#1488](https://github.com/can1357/oh-my-pi/issues/1488))
+- Fixed OpenAI-compatible streamed parallel tool calls losing indexed argument deltas by tracking active tool-call blocks by the provider's `tool_calls[].index`; this keeps parallel NanoGPT `read` calls from merging or dropping their `path` arguments. ([#1488](https://github.com/can1357/oh-my-pi/issues/1488))
+
 ## [15.5.11] - 2026-05-29
 
 ### Added
